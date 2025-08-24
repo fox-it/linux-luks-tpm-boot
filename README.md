@@ -258,3 +258,42 @@ However, I did have issues using shpedoikal's [tpm-sealdata-raw-branch of tpm-to
 
 If you would like to read further on this topic, follow these links:
 [issue 5](https://github.com/Sirrix-AG/TrustedGRUB2/issues/), [issue 22] (https://github.com/Sirrix-AG/TrustedGRUB2/issues/22)
+
+## Update 2025
+As of 2025, Systemd has dropped support for the keyscript parameter [link](https://news.ycombinator.com/item?id=41299439). In case you are using new Linux kernels, there is a chance you may encounter an error as:
+```bash
+cat /var/log/syslog | grep systemd-cryptsetup
+# systemd-cryptsetup[...]: Encountered unknown /etc/crypttab option 'keyscript=/sbin/getsecret.sh', ignoring.
+#systemd-cryptsetup[944]: Encountered unknown /etc/crypttab option 'initramfs', ignoring.
+```
+
+Here is a fix you can apply:
+
+Since `getsecret.sh` is no longer works, merge `getsecret.sh` with `tpm-script`:
+
+```bash
+#!/bin/sh 
+ 
+# configure the tpm 
+chown tss:tss /dev/tpm0 
+chmod 600 /dev/tpm0 
+ 
+ifconfig lo up 
+# start tcsd 
+if [ -f /sbin/tcsd ]; 
+then 
+  /sbin/tcsd 
+fi 
+
+INDEX=1
+tpm_nvread -i $INDEX -f /run/tpm_key >/dev/null
+```
+
+##### Note that we store in /run because it's better to store the TPM key in RAM
+Next you need to setup the crypttab as follow:
+```
+luks-<GUID> UUID=<GUID> /run/tpm_key luks,tries=3,keyfile-erase
+```
+`keyfile-erase` is introduced in the newer version of systemd. [link](https://man.archlinux.org/man/crypttab.5.en)
+
+Finally you can delete `getsecret.sh` and remove it from `tpm-hook`
